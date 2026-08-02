@@ -134,11 +134,19 @@ describe('InfectionSimulation', () => {
     expect(structured.stats.cumulativeInfected).toBeGreaterThan(1)
   })
 
-  it('records history while stepping', () => {
-    const sim = new InfectionSimulation(params({ population: 20, initialInfected: 1 }), 'sir')
-    sim.reset(300, 300)
-    const startLen = sim.history.length
-    for (let i = 0; i < 10; i += 1) sim.step()
-    expect(sim.history.length).toBeGreaterThan(startLen)
+  it('resets tick and peak infected when restarting', () => {
+    const sim = new InfectionSimulation(
+      params({ population: 20, initialInfected: 5, infectionProbability: 1, infectionRadius: 100 }),
+      'sir',
+    )
+    sim.reset(200, 200)
+    for (let i = 0; i < 40; i += 1) sim.step()
+    expect(sim.stats.tick).toBeGreaterThan(0)
+    expect(sim.stats.peakInfected).toBeGreaterThan(0)
+
+    sim.reset(200, 200)
+    expect(sim.stats.tick).toBe(0)
+    expect(sim.stats.peakInfected).toBe(sim.stats.infected)
+    expect(sim.history).toHaveLength(1)
   })
 })

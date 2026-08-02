@@ -97,6 +97,7 @@ export class InfectionSimulation {
     this.everInfected.clear()
     this.history = []
     this.agents = []
+    this.stats = emptyStats(0)
 
     const usesPatches = this.modelId === 'metapopulation'
     this.patches = usesPatches
