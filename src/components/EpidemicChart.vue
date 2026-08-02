@@ -8,6 +8,7 @@ const props = defineProps<{
   total: number
   showExposed: boolean
   showDead: boolean
+  showVaccinated: boolean
   frameToken: number
 }>()
 
@@ -32,11 +33,11 @@ function paint(): void {
   canvas.style.width = `${width}px`
   canvas.style.height = `${height}px`
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  renderChart(ctx, props.history, width, height, props.total, props.showExposed, props.showDead)
+  renderChart(ctx, props.history, width, height, props.total, props.showExposed, props.showDead, props.showVaccinated)
 }
 
 watch(
-  () => [props.frameToken, props.showExposed, props.showDead],
+  () => [props.frameToken, props.showExposed, props.showDead, props.showVaccinated],
   () => paint(),
 )
 

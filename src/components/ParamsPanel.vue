@@ -37,7 +37,12 @@ const ALL_CONTROLS: ControlDef[] = [
   { key: 'recoveryProbability', label: 'Recovery chance', hint: 'Per-tick chance to recover', min: 0.001, max: 0.05, step: 0.001, kind: 'slider' },
   { key: 'incubationTicks', label: 'Incubation (ticks)', hint: 'Exposed duration before infectious', min: 5, max: 120, step: 5, kind: 'slider' },
   { key: 'fatalityProbability', label: 'Fatality chance', hint: 'Per-tick death risk while infected', min: 0, max: 0.02, step: 0.001, kind: 'slider' },
-  { key: 'immobileFraction', label: 'Distancing', hint: 'Fraction of agents that stay put', min: 0, max: 0.9, step: 0.05, kind: 'slider' },
+  { key: 'immunityWaningTicks', label: 'Immunity duration', hint: 'Ticks of protection after recovery/vax (0 = lifelong)', min: 0, max: 600, step: 20, kind: 'slider' },
+  { key: 'vaccinationCoverage', label: 'Vaccine coverage', hint: 'Share vaccinated at reset (× efficacy)', min: 0, max: 0.95, step: 0.05, kind: 'slider' },
+  { key: 'vaccinationRate', label: 'Vaccination rate', hint: 'Per-tick chance a susceptible gets a dose', min: 0, max: 0.02, step: 0.001, kind: 'slider' },
+  { key: 'vaccineEfficacy', label: 'Vaccine efficacy', hint: 'All-or-nothing: fraction of doses that protect', min: 0, max: 1, step: 0.05, kind: 'slider' },
+  { key: 'immobileFraction', label: 'Stay-home fraction', hint: 'Share of agents that do not move', min: 0, max: 0.9, step: 0.05, kind: 'slider' },
+  { key: 'contactReduction', label: 'Contact reduction', hint: 'Shrinks infection radius (distancing / masking)', min: 0, max: 0.9, step: 0.05, kind: 'slider' },
   { key: 'groupCount', label: 'Groups / households', hint: 'Clusters with stronger mixing', min: 2, max: 20, step: 1, kind: 'slider' },
   { key: 'withinGroupMultiplier', label: 'Within-group ×', hint: 'Extra infection risk inside a group', min: 1, max: 8, step: 0.5, kind: 'slider' },
   { key: 'patchCount', label: 'Cities / patches', hint: 'Linked regions in the map', min: 2, max: 9, step: 1, kind: 'slider' },
@@ -54,9 +59,19 @@ const visibleControls = computed(() =>
 function formatValue(control: ControlDef): string {
   const value = props.params[control.key]
   if (typeof value !== 'number') return String(value)
-  if (control.key.toLowerCase().includes('probability') || control.key === 'immobileFraction') {
-    return value.toFixed(3)
-  }
+  const fractionalKeys: Array<keyof SimulationParams> = [
+    'infectionProbability',
+    'recoveryProbability',
+    'fatalityProbability',
+    'immobileFraction',
+    'contactReduction',
+    'vaccinationCoverage',
+    'vaccinationRate',
+    'vaccineEfficacy',
+    'travelProbability',
+  ]
+  if (fractionalKeys.includes(control.key)) return value.toFixed(3)
+  if (control.key === 'immunityWaningTicks' && value === 0) return 'lifelong'
   if (Number.isInteger(control.step) || Number.isInteger(value)) return String(value)
   return value.toFixed(1)
 }

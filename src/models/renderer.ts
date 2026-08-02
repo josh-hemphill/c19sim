@@ -159,6 +159,7 @@ export function renderChart(
   total: number,
   showExposed: boolean,
   showDead: boolean,
+  showVaccinated = false,
 ): void {
   ctx.clearRect(0, 0, width, height)
 
@@ -196,6 +197,7 @@ export function renderChart(
     { key: 'exposed', color: 'rgba(212, 160, 23, 0.75)', enabled: showExposed },
     { key: 'infected', color: 'rgba(196, 92, 74, 0.8)', enabled: true },
     { key: 'recovered', color: 'rgba(91, 107, 140, 0.75)', enabled: true },
+    { key: 'vaccinated', color: 'rgba(74, 143, 184, 0.75)', enabled: showVaccinated },
     { key: 'dead', color: 'rgba(42, 46, 53, 0.85)', enabled: showDead },
   ]
 

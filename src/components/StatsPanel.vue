@@ -7,6 +7,7 @@ const props = defineProps<{
   showExposed: boolean
   showDead: boolean
   showRecovered: boolean
+  showVaccinated: boolean
 }>()
 
 function pct(n: number): string {
@@ -47,6 +48,14 @@ function pct(n: number): string {
         <div>
           <div class="stat-label">{{ STATE_LABELS.recovered }}</div>
           <div class="stat-value">{{ stats.recovered }} <small>{{ pct(stats.recovered) }}</small></div>
+        </div>
+      </div>
+
+      <div v-if="showVaccinated" class="stat">
+        <span class="swatch" :style="{ background: STATE_COLORS.vaccinated }" />
+        <div>
+          <div class="stat-label">{{ STATE_LABELS.vaccinated }}</div>
+          <div class="stat-value">{{ stats.vaccinated }} <small>{{ pct(stats.vaccinated) }}</small></div>
         </div>
       </div>
 

@@ -37,11 +37,17 @@ Open the printed local URL, hit **Play**, then step through models with the stag
 ## Controls worth tweaking
 
 - **Infection radius / chance** — contact process intensity  
-- **Distancing** — immobilize a fraction of agents  
+- **Stay-home fraction / contact reduction** — two flavors of distancing  
 - **Recovery / incubation / fatality** — clinical course (SIR+)  
+- **Immunity duration** — lifelong (0) or waning SIRS-style protection  
+- **Vaccine coverage / rate / efficacy** — initial rollout + ongoing doses  
 - **Groups & within-group ×** — clustered mixing  
 - **Cities & travel rate** — spatial coupling  
 - **Show radius / trails** — visual debugging aids  
+
+## Model fidelity
+
+See [docs/model-fidelity.md](docs/model-fidelity.md) for how each stage maps onto real epidemiological models — and where the toy analogy breaks.
 
 ## Project layout
 
@@ -51,4 +57,6 @@ src/
   composables/   # playback + parameter wiring
   components/    # world canvas, chart, stepper, stats, params
   App.vue        # composition shell
+docs/
+  model-fidelity.md
 ```

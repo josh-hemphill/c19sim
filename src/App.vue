@@ -7,6 +7,7 @@ import ModelStepper from '@/components/ModelStepper.vue'
 import StatsPanel from '@/components/StatsPanel.vue'
 import ParamsPanel from '@/components/ParamsPanel.vue'
 import type { SimulationParams } from '@/models/types'
+import { effectiveInfectionRadius } from '@/models/simulation'
 
 const {
   modelIndex,
@@ -37,11 +38,13 @@ const showExposed = computed(() =>
   ['seir', 'structured', 'metapopulation'].includes(modelId.value),
 )
 const showRecovered = computed(() => modelId.value !== 'contact')
+const showVaccinated = computed(() => modelId.value !== 'contact')
 const showDead = computed(() => showExposed.value)
 const modelShowsGroups = computed(() =>
   ['structured', 'metapopulation'].includes(modelId.value),
 )
 const modelShowsPatches = computed(() => modelId.value === 'metapopulation')
+const drawnInfectionRadius = computed(() => effectiveInfectionRadius(params))
 
 watch(stats, () => {
   frameToken.value += 1
@@ -112,7 +115,7 @@ function onStep(): void {
             <SimulationCanvas
               :agents="agents"
               :patches="patches"
-              :infection-radius="params.infectionRadius"
+              :infection-radius="drawnInfectionRadius"
               :agent-radius="params.agentRadius"
               :show-radius="params.showRadius"
               :show-trails="params.showTrails"
@@ -127,6 +130,7 @@ function onStep(): void {
             :total="stats.total"
             :show-exposed="showExposed"
             :show-dead="showDead"
+            :show-vaccinated="showVaccinated"
             :frame-token="frameToken"
           />
         </section>
@@ -141,6 +145,7 @@ function onStep(): void {
               :show-exposed="showExposed"
               :show-dead="showDead"
               :show-recovered="showRecovered"
+              :show-vaccinated="showVaccinated"
             />
           </section>
 

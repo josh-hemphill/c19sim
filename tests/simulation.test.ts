@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { InfectionSimulation, buildPatches } from '../src/models/simulation'
+import {
+  InfectionSimulation,
+  buildPatches,
+  effectiveInfectionRadius,
+} from '../src/models/simulation'
 import { DEFAULT_PARAMS, type SimulationParams } from '../src/models/types'
 
 function params(overrides: Partial<SimulationParams> = {}): SimulationParams {
@@ -23,6 +27,14 @@ describe('buildPatches', () => {
   it('clamps patch count to a sane range', () => {
     expect(buildPatches(0, 400, 400)).toHaveLength(1)
     expect(buildPatches(99, 400, 400)).toHaveLength(9)
+  })
+})
+
+describe('effectiveInfectionRadius', () => {
+  it('shrinks radius by contact reduction and never goes below 1', () => {
+    expect(effectiveInfectionRadius(params({ infectionRadius: 20, contactReduction: 0 }))).toBe(20)
+    expect(effectiveInfectionRadius(params({ infectionRadius: 20, contactReduction: 0.5 }))).toBe(10)
+    expect(effectiveInfectionRadius(params({ infectionRadius: 4, contactReduction: 0.9 }))).toBe(1)
   })
 })
 
@@ -120,7 +132,6 @@ describe('InfectionSimulation', () => {
     )
     structured.reset(200, 200)
 
-    // Force everyone into same position and group as the seed
     const seed = structured.agents[0]!
     for (const agent of structured.agents) {
       agent.x = seed.x
@@ -156,5 +167,94 @@ describe('InfectionSimulation', () => {
     expect(sim.stats.tick).toBe(0)
     expect(sim.stats.peakInfected).toBe(sim.stats.infected)
     expect(sim.history).toHaveLength(1)
+  })
+
+  it('vaccinates coverage × efficacy of non-seed agents at reset', () => {
+    const sim = new InfectionSimulation(
+      params({
+        population: 100,
+        initialInfected: 0,
+        vaccinationCoverage: 0.5,
+        vaccineEfficacy: 0.8,
+        vaccinationRate: 0,
+      }),
+      'sir',
+    )
+    sim.reset(300, 300)
+    expect(sim.stats.vaccinated).toBe(40)
+    expect(sim.stats.susceptible).toBe(60)
+  })
+
+  it('applies ongoing vaccination during the run', () => {
+    const sim = new InfectionSimulation(
+      params({
+        population: 50,
+        initialInfected: 0,
+        vaccinationCoverage: 0,
+        vaccinationRate: 1,
+        vaccineEfficacy: 1,
+        infectionProbability: 0,
+      }),
+      'sir',
+    )
+    sim.reset(300, 300)
+    expect(sim.stats.vaccinated).toBe(0)
+    sim.step()
+    expect(sim.stats.vaccinated).toBe(50)
+  })
+
+  it('wanes recovered immunity back to susceptible after the duration', () => {
+    const sim = new InfectionSimulation(
+      params({
+        population: 5,
+        initialInfected: 0,
+        immunityWaningTicks: 3,
+        vaccinationCoverage: 0,
+        vaccinationRate: 0,
+      }),
+      'sir',
+    )
+    sim.reset(200, 200)
+    const agent = sim.agents[0]!
+    agent.state = 'recovered'
+    agent.stateAge = 0
+
+    for (let i = 0; i < 3; i += 1) sim.step()
+    expect(agent.state).toBe('susceptible')
+  })
+
+  it('wanes vaccine protection with the same immunity timer', () => {
+    const sim = new InfectionSimulation(
+      params({
+        population: 5,
+        initialInfected: 0,
+        immunityWaningTicks: 2,
+        vaccinationCoverage: 0,
+      }),
+      'sir',
+    )
+    sim.reset(200, 200)
+    const agent = sim.agents[0]!
+    agent.state = 'vaccinated'
+    agent.stateAge = 0
+
+    sim.step()
+    expect(agent.state).toBe('vaccinated')
+    sim.step()
+    expect(agent.state).toBe('susceptible')
+  })
+
+  it('does not apply vaccination in the contact-only room model', () => {
+    const sim = new InfectionSimulation(
+      params({
+        population: 40,
+        initialInfected: 2,
+        vaccinationCoverage: 1,
+        vaccineEfficacy: 1,
+      }),
+      'contact',
+    )
+    sim.reset(300, 300)
+    expect(sim.stats.vaccinated).toBe(0)
   })
 })

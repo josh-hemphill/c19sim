@@ -26,6 +26,7 @@ function emptyStats(total: number): SimulationStats {
     exposed: 0,
     infected: 0,
     recovered: 0,
+    vaccinated: 0,
     dead: 0,
     total,
     tick: 0,
@@ -71,6 +72,24 @@ function randomPointInPatch(patch: Patch, margin: number): Vec2 {
   }
 }
 
+function hasRecovery(modelId: ModelId): boolean {
+  return modelId !== 'contact'
+}
+
+function hasLatency(modelId: ModelId): boolean {
+  return modelId === 'seir' || modelId === 'structured' || modelId === 'metapopulation'
+}
+
+function usesGroups(modelId: ModelId): boolean {
+  return modelId === 'structured' || modelId === 'metapopulation'
+}
+
+/** Effective infection radius after global contact-reduction distancing. */
+export function effectiveInfectionRadius(params: SimulationParams): number {
+  const shrink = Math.min(1, Math.max(0, params.contactReduction))
+  return Math.max(1, params.infectionRadius * (1 - shrink))
+}
+
 /** Core agent-based infection simulation with progressive model layers. */
 export class InfectionSimulation {
   agents: Agent[] = []
@@ -113,8 +132,7 @@ export class InfectionSimulation {
           },
         ]
 
-    const usesGroups = this.modelId === 'structured' || this.modelId === 'metapopulation'
-    const groupCount = usesGroups ? Math.max(1, this.params.groupCount) : 1
+    const groupCount = usesGroups(this.modelId) ? Math.max(1, this.params.groupCount) : 1
     const margin = this.params.agentRadius + 2
     const immobileCutoff = Math.floor(this.params.population * this.params.immobileFraction)
 
@@ -149,6 +167,7 @@ export class InfectionSimulation {
       this.everInfected.add(agent.id)
     }
 
+    this.applyInitialVaccination(seeds)
     this.recomputeStats()
     this.recordHistory()
   }
@@ -167,6 +186,9 @@ export class InfectionSimulation {
     this.moveAgents()
     this.spreadInfection()
     this.progressStates()
+    if (hasRecovery(this.modelId)) {
+      this.applyOngoingVaccination()
+    }
     if (this.modelId === 'metapopulation') {
       this.applyTravel()
     }
@@ -175,6 +197,37 @@ export class InfectionSimulation {
       this.recordHistory()
     }
     this.stats.tick += 1
+  }
+
+  /** Vaccinate a coverage×efficacy share of non-seed agents at reset. */
+  private applyInitialVaccination(seedCount: number): void {
+    if (!hasRecovery(this.modelId)) return
+    if (this.params.vaccinationCoverage <= 0 || this.params.vaccineEfficacy <= 0) return
+
+    const eligible = this.agents.slice(seedCount)
+    const protectedCount = Math.floor(
+      eligible.length * this.params.vaccinationCoverage * this.params.vaccineEfficacy,
+    )
+
+    for (let i = 0; i < protectedCount; i += 1) {
+      const agent = eligible[i]!
+      agent.state = 'vaccinated'
+      agent.stateAge = 0
+      agent.flash = 0.6
+    }
+  }
+
+  private applyOngoingVaccination(): void {
+    if (this.params.vaccinationRate <= 0 || this.params.vaccineEfficacy <= 0) return
+
+    for (const agent of this.agents) {
+      if (agent.state !== 'susceptible') continue
+      if (Math.random() >= this.params.vaccinationRate) continue
+      if (Math.random() >= this.params.vaccineEfficacy) continue
+      agent.state = 'vaccinated'
+      agent.stateAge = 0
+      agent.flash = 0.7
+    }
   }
 
   private moveAgents(): void {
@@ -212,20 +265,19 @@ export class InfectionSimulation {
 
   private infectionChance(source: Agent, target: Agent): number {
     let p = this.params.infectionProbability
-    const usesGroups = this.modelId === 'structured' || this.modelId === 'metapopulation'
-    if (usesGroups && source.groupId === target.groupId) {
+    if (usesGroups(this.modelId) && source.groupId === target.groupId) {
       p *= this.params.withinGroupMultiplier
     }
     return Math.min(1, p)
   }
 
   private spreadInfection(): void {
-    const radiusSq = this.params.infectionRadius ** 2
+    const radius = effectiveInfectionRadius(this.params)
+    const radiusSq = radius ** 2
     const infectious = this.agents.filter((a) => a.state === 'infected')
     if (infectious.length === 0) return
 
-    const canExpose = this.modelId !== 'contact' && this.modelId !== 'sir'
-    const nextState = canExpose ? 'exposed' : 'infected'
+    const nextState = hasLatency(this.modelId) ? 'exposed' : 'infected'
 
     for (const source of infectious) {
       for (const target of this.agents) {
@@ -243,20 +295,31 @@ export class InfectionSimulation {
   }
 
   private progressStates(): void {
-    const hasRecovery = this.modelId !== 'contact'
-    const hasLatency = this.modelId === 'seir'
-      || this.modelId === 'structured'
-      || this.modelId === 'metapopulation'
-    const hasFatality = hasLatency
+    const recoveryEnabled = hasRecovery(this.modelId)
+    const latencyEnabled = hasLatency(this.modelId)
+    const fatalityEnabled = latencyEnabled
+    const waningTicks = this.params.immunityWaningTicks
 
     for (const agent of this.agents) {
-      if (agent.state === 'susceptible' || agent.state === 'recovered' || agent.state === 'dead') {
-        continue
-      }
+      if (agent.state === 'susceptible' || agent.state === 'dead') continue
 
       agent.stateAge += 1
 
-      if (agent.state === 'exposed' && hasLatency) {
+      if (
+        recoveryEnabled
+        && waningTicks > 0
+        && (agent.state === 'recovered' || agent.state === 'vaccinated')
+      ) {
+        if (agent.stateAge >= waningTicks) {
+          agent.state = 'susceptible'
+          agent.stateAge = 0
+        }
+        continue
+      }
+
+      if (agent.state === 'recovered' || agent.state === 'vaccinated') continue
+
+      if (agent.state === 'exposed' && latencyEnabled) {
         if (agent.stateAge >= this.params.incubationTicks) {
           agent.state = 'infected'
           agent.stateAge = 0
@@ -265,8 +328,8 @@ export class InfectionSimulation {
         continue
       }
 
-      if (agent.state === 'infected' && hasRecovery) {
-        if (hasFatality && Math.random() < this.params.fatalityProbability) {
+      if (agent.state === 'infected' && recoveryEnabled) {
+        if (fatalityEnabled && Math.random() < this.params.fatalityProbability) {
           agent.state = 'dead'
           agent.vx = 0
           agent.vy = 0
@@ -284,10 +347,12 @@ export class InfectionSimulation {
   private applyTravel(): void {
     if (this.patches.length < 2) return
     const margin = this.params.agentRadius + 2
+    const travelScale = 1 - Math.min(0.95, Math.max(0, this.params.contactReduction))
+    const travelChance = this.params.travelProbability * travelScale
 
     for (const agent of this.agents) {
       if (agent.state === 'dead') continue
-      if (Math.random() >= this.params.travelProbability) continue
+      if (Math.random() >= travelChance) continue
 
       let nextPatchId = agent.patchId
       while (nextPatchId === agent.patchId) {
@@ -308,6 +373,7 @@ export class InfectionSimulation {
       exposed: 0,
       infected: 0,
       recovered: 0,
+      vaccinated: 0,
       dead: 0,
     }
 
@@ -331,6 +397,7 @@ export class InfectionSimulation {
       exposed: this.stats.exposed,
       infected: this.stats.infected,
       recovered: this.stats.recovered,
+      vaccinated: this.stats.vaccinated,
       dead: this.stats.dead,
     })
 

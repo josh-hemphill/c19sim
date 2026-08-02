@@ -1,5 +1,11 @@
 /** Agent health states used across progressive infection models. */
-export type HealthState = 'susceptible' | 'exposed' | 'infected' | 'recovered' | 'dead'
+export type HealthState =
+  | 'susceptible'
+  | 'exposed'
+  | 'infected'
+  | 'recovered'
+  | 'vaccinated'
+  | 'dead'
 
 export interface Vec2 {
   x: number
@@ -13,13 +19,13 @@ export interface Agent {
   vx: number
   vy: number
   state: HealthState
-  /** Ticks spent in the current state (for incubation / recovery timers). */
+  /** Ticks spent in the current state (for incubation / recovery / waning timers). */
   stateAge: number
   /** Optional group / household membership for structured mixing. */
   groupId: number
   /** Optional patch / city membership for metapopulation travel. */
   patchId: number
-  /** Soft highlight pulse when newly infected. */
+  /** Soft highlight pulse when newly infected or vaccinated. */
   flash: number
 }
 
@@ -28,6 +34,7 @@ export interface SimulationStats {
   exposed: number
   infected: number
   recovered: number
+  vaccinated: number
   dead: number
   total: number
   tick: number
@@ -41,6 +48,7 @@ export interface HistoryPoint {
   exposed: number
   infected: number
   recovered: number
+  vaccinated: number
   dead: number
 }
 
@@ -62,8 +70,21 @@ export interface SimulationParams {
   recoveryProbability: number
   incubationTicks: number
   fatalityProbability: number
-  /** 0–1 fraction that stay put (for social distancing demos). */
+  /**
+   * Ticks recovered/vaccinated agents remain immune before returning to susceptible.
+   * 0 = lifelong immunity (classic SIR).
+   */
+  immunityWaningTicks: number
+  /** 0–1 fraction vaccinated at reset (applied after seeding index cases). */
+  vaccinationCoverage: number
+  /** Per-tick chance a susceptible agent receives a vaccine dose. */
+  vaccinationRate: number
+  /** 0–1 all-or-nothing efficacy: fraction of vaccine doses that confer immunity. */
+  vaccineEfficacy: number
+  /** 0–1 fraction that stay put (stay-home distancing). */
   immobileFraction: number
+  /** 0–1 global contact reduction — shrinks effective infection radius. */
+  contactReduction: number
   /** Number of households / mixing groups. */
   groupCount: number
   /** Extra within-group infection multiplier. */
@@ -97,6 +118,18 @@ export interface ModelDefinition {
   controls: Array<keyof SimulationParams>
 }
 
+const DISTANCING_CONTROLS: Array<keyof SimulationParams> = [
+  'immobileFraction',
+  'contactReduction',
+]
+
+const IMMUNITY_CONTROLS: Array<keyof SimulationParams> = [
+  'immunityWaningTicks',
+  'vaccinationCoverage',
+  'vaccinationRate',
+  'vaccineEfficacy',
+]
+
 export const DEFAULT_PARAMS: SimulationParams = {
   population: 120,
   initialInfected: 3,
@@ -106,7 +139,12 @@ export const DEFAULT_PARAMS: SimulationParams = {
   recoveryProbability: 0.008,
   incubationTicks: 40,
   fatalityProbability: 0.002,
+  immunityWaningTicks: 0,
+  vaccinationCoverage: 0,
+  vaccinationRate: 0,
+  vaccineEfficacy: 0.85,
   immobileFraction: 0,
+  contactReduction: 0,
   groupCount: 8,
   withinGroupMultiplier: 3,
   patchCount: 4,
@@ -132,7 +170,7 @@ export const MODEL_STAGES: ModelDefinition[] = [
       'speed',
       'infectionRadius',
       'infectionProbability',
-      'immobileFraction',
+      ...DISTANCING_CONTROLS,
       'ticksPerFrame',
       'showRadius',
       'showTrails',
@@ -144,8 +182,8 @@ export const MODEL_STAGES: ModelDefinition[] = [
     shortTitle: 'SIR',
     subtitle: 'Susceptible → Infected → Recovered',
     description:
-      'Adds recovery: infected agents eventually become immune. This classic compartment model produces the familiar epidemic curve that rises, peaks, and falls.',
-    layers: ['Everything from Room', 'Recovery / immunity', 'Epidemic peak'],
+      'Adds recovery and optional waning immunity (SIRS). Vaccination can protect a share of the population. Distancing and contact reduction change how fast chains form.',
+    layers: ['Everything from Room', 'Recovery / immunity', 'Vaccination & waning', 'Epidemic peak'],
     controls: [
       'population',
       'initialInfected',
@@ -153,7 +191,8 @@ export const MODEL_STAGES: ModelDefinition[] = [
       'infectionRadius',
       'infectionProbability',
       'recoveryProbability',
-      'immobileFraction',
+      ...IMMUNITY_CONTROLS,
+      ...DISTANCING_CONTROLS,
       'ticksPerFrame',
       'showRadius',
       'showTrails',
@@ -176,7 +215,8 @@ export const MODEL_STAGES: ModelDefinition[] = [
       'recoveryProbability',
       'incubationTicks',
       'fatalityProbability',
-      'immobileFraction',
+      ...IMMUNITY_CONTROLS,
+      ...DISTANCING_CONTROLS,
       'ticksPerFrame',
       'showRadius',
       'showTrails',
@@ -201,7 +241,8 @@ export const MODEL_STAGES: ModelDefinition[] = [
       'fatalityProbability',
       'groupCount',
       'withinGroupMultiplier',
-      'immobileFraction',
+      ...IMMUNITY_CONTROLS,
+      ...DISTANCING_CONTROLS,
       'ticksPerFrame',
       'showRadius',
       'showTrails',
@@ -228,7 +269,8 @@ export const MODEL_STAGES: ModelDefinition[] = [
       'withinGroupMultiplier',
       'patchCount',
       'travelProbability',
-      'immobileFraction',
+      ...IMMUNITY_CONTROLS,
+      ...DISTANCING_CONTROLS,
       'ticksPerFrame',
       'showRadius',
       'showTrails',
@@ -241,6 +283,7 @@ export const STATE_COLORS: Record<HealthState, string> = {
   exposed: '#d4a017',
   infected: '#c45c4a',
   recovered: '#5b6b8c',
+  vaccinated: '#4a8fb8',
   dead: '#2a2e35',
 }
 
@@ -249,5 +292,6 @@ export const STATE_LABELS: Record<HealthState, string> = {
   exposed: 'Exposed',
   infected: 'Infected',
   recovered: 'Recovered',
+  vaccinated: 'Vaccinated',
   dead: 'Deceased',
 }
